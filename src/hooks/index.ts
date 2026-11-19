@@ -30,3 +30,7 @@ export { useInventory } from './useInventory';
 export { useInventoryDashboard } from './useInventoryDashboard';
 export { useInventoryMovements } from './useInventoryMovements';
 export { useInventoryMutations } from './useInventoryMutations';
+
+export { useCustomers } from './useCustomers';
+export { useCustomer } from './useCustomer';
+export { useCustomerMutations } from './useCustomerMutations';

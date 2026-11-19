@@ -19,6 +19,8 @@ export const APP_ROUTES = {
   couponEdit: (id: string) => `/coupons/${id}/edit`,
   ORDERS: '/orders',
   orderDetail: (id: string) => `/orders/${id}`,
+  CUSTOMERS: '/customers',
+  customerDetail: (id: string) => `/customers/${id}`,
   INVENTORY: '/inventory',
   INVENTORY_MOVEMENTS: '/inventory/movements',
   inventoryDetail: (variantId: string) => `/inventory/${variantId}`,

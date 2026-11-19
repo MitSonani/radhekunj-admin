@@ -96,7 +96,7 @@ export const NAV_SECTIONS: NavSection[] = [
         label: 'Customers',
         href: '/customers',
         icon: 'customers',
-        enabled: false,
+        enabled: true,
       },
       {
         id: 'coupons',
@@ -104,18 +104,6 @@ export const NAV_SECTIONS: NavSection[] = [
         href: '/coupons',
         icon: 'coupons',
         enabled: true,
-      },
-    ],
-  },
-  {
-    id: 'system',
-    items: [
-      {
-        id: 'settings',
-        label: 'Settings',
-        href: '/settings',
-        icon: 'settings',
-        enabled: false,
       },
     ],
   },

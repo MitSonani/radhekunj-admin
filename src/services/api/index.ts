@@ -82,3 +82,4 @@ export type {
 } from './banners';
 
 export { inventoryService } from './inventory';
+export { customerService } from './customers';
