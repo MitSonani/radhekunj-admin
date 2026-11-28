@@ -22,25 +22,42 @@ export function useProductImageMutations() {
   const [busyImageId, setBusyImageId] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
 
-  const uploadImage = useCallback(
+  const uploadImages = useCallback(
     async (
       productId: string,
-      file: File,
-      contentType: ProductImageContentType,
-      options: Omit<CreateProductImagePayload, 'objectKey'> = {}
-    ): Promise<ProductImage> => {
+      items: Array<{
+        file: File;
+        contentType: ProductImageContentType;
+        options?: Omit<CreateProductImagePayload, 'objectKey'>;
+      }>
+    ): Promise<ProductImage[]> => {
+      if (items.length === 0) {
+        return [];
+      }
+
       setIsUploading(true);
       setUploadProgress(0);
       setError(null);
+      const results: ProductImage[] = [];
 
       try {
-        return await productService.uploadAndCreateImage(
-          productId,
-          file,
-          contentType,
-          options,
-          setUploadProgress
-        );
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          const image = await productService.uploadAndCreateImage(
+            productId,
+            item.file,
+            item.contentType,
+            item.options ?? {},
+            (percent) => {
+              const base = (i / items.length) * 100;
+              const contribution = percent / items.length;
+              setUploadProgress(Math.round(base + contribution));
+            }
+          );
+          results.push(image);
+        }
+        setUploadProgress(100);
+        return results;
       } catch (err) {
         const message = toErrorMessage(err, 'Unable to upload product image');
         setError(message);
@@ -50,6 +67,19 @@ export function useProductImageMutations() {
       }
     },
     []
+  );
+
+  const uploadImage = useCallback(
+    async (
+      productId: string,
+      file: File,
+      contentType: ProductImageContentType,
+      options: Omit<CreateProductImagePayload, 'objectKey'> = {}
+    ): Promise<ProductImage> => {
+      const results = await uploadImages(productId, [{ file, contentType, options }]);
+      return results[0];
+    },
+    [uploadImages]
   );
 
   const updateImage = useCallback(
@@ -103,6 +133,7 @@ export function useProductImageMutations() {
 
   return {
     uploadImage,
+    uploadImages,
     updateImage,
     deleteImage,
     error,

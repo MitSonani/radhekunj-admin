@@ -34,7 +34,7 @@ interface ProductImageManagerProps {
   uploadProgress?: number;
   busyImageId?: string | null;
   onPendingChange?: (images: PendingProductImage[]) => void;
-  onUpload?: (file: File, attributeValueId: string | null, sortOrder: number) => Promise<void>;
+  onUpload?: (files: File[], attributeValueId: string | null, startingSortOrder: number) => Promise<void>;
   onDelete?: (image: ProductImage) => Promise<void>;
   onSetPrimary?: (image: ProductImage) => Promise<void>;
   onReorder?: (image: ProductImage, direction: 'up' | 'down') => Promise<void>;
@@ -78,6 +78,7 @@ export function ProductImageManager({
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  const [dragOverGroupId, setDragOverGroupId] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const groups = groupsFromAttributes(attributes);
   const colorAttribute = attributes.find(isColorAttribute);
@@ -88,42 +89,49 @@ export function ProductImageManager({
     }
   };
 
-  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    const groupId = activeGroupId;
-    setActiveGroupId(null);
-
-    if (!file) {
+  const processFiles = async (files: File[], groupId: string | null) => {
+    if (files.length === 0) {
       return;
     }
 
-    const contentType = toAllowedContentType(file.type);
-    if (!contentType) {
-      setLocalError('Unsupported image type. Use JPEG, PNG, or WebP.');
+    const validFiles: File[] = [];
+    const fileErrors: string[] = [];
+
+    for (const file of files) {
+      const contentType = toAllowedContentType(file.type);
+      if (!contentType) {
+        fileErrors.push(`"${file.name}": Unsupported image type (JPEG, PNG, WebP only).`);
+        continue;
+      }
+
+      if (file.size <= 0 || file.size > PRODUCT_IMAGE.MAX_BYTES) {
+        fileErrors.push(`"${file.name}": Exceeds maximum size of ${formatImageMaxSize()}.`);
+        continue;
+      }
+
+      validFiles.push(file);
+    }
+
+    if (fileErrors.length > 0) {
+      setLocalError(fileErrors.join(' '));
+    } else {
+      setLocalError(null);
+    }
+
+    if (validFiles.length === 0) {
       resetInput();
       return;
     }
-
-    if (file.size <= 0 || file.size > PRODUCT_IMAGE.MAX_BYTES) {
-      setLocalError(`Image cannot exceed ${formatImageMaxSize()}.`);
-      resetInput();
-      return;
-    }
-
-    setLocalError(null);
 
     if (mode === 'pending') {
-      const previewUrl = URL.createObjectURL(file);
-      onPendingChange?.([
-        ...pendingImages,
-        {
-          clientId: createClientId(),
-          file,
-          previewUrl,
-          attributeValueId: groupId,
-          altText: '',
-        },
-      ]);
+      const newPending: PendingProductImage[] = validFiles.map((file) => ({
+        clientId: createClientId(),
+        file,
+        previewUrl: URL.createObjectURL(file),
+        attributeValueId: groupId,
+        altText: '',
+      }));
+      onPendingChange?.([...pendingImages, ...newPending]);
       resetInput();
       return;
     }
@@ -132,7 +140,7 @@ export function ProductImageManager({
     const nextSortOrder = siblings.length > 0 ? Math.max(...siblings.map((image) => image.sortOrder)) + 1 : 0;
 
     try {
-      await onUpload?.(file, groupId, nextSortOrder);
+      await onUpload?.(validFiles, groupId, nextSortOrder);
     } catch (err) {
       setLocalError(err instanceof ApiError ? err.message : 'Image upload failed. Please try again.');
     } finally {
@@ -140,10 +148,43 @@ export function ProductImageManager({
     }
   };
 
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const fileList = event.target.files;
+    const files = fileList ? Array.from(fileList) : [];
+    const groupId = activeGroupId;
+    setActiveGroupId(null);
+
+    await processFiles(files, groupId);
+  };
+
   const openPicker = (attributeValueId: string | null) => {
     setActiveGroupId(attributeValueId);
     setLocalError(null);
+    resetInput();
     inputRef.current?.click();
+  };
+
+  const handleDragOver = (event: React.DragEvent, groupId: string | null) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (disabled) return;
+    setDragOverGroupId(groupId ?? 'generic');
+  };
+
+  const handleDragLeave = (event: React.DragEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setDragOverGroupId(null);
+  };
+
+  const handleDrop = async (event: React.DragEvent, groupId: string | null) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setDragOverGroupId(null);
+    if (disabled) return;
+
+    const droppedFiles = event.dataTransfer.files ? Array.from(event.dataTransfer.files) : [];
+    await processFiles(droppedFiles, groupId);
   };
 
   return (
@@ -152,6 +193,7 @@ export function ProductImageManager({
         ref={inputRef}
         id={inputId}
         type="file"
+        multiple
         accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
         className="sr-only"
         disabled={disabled}
@@ -159,7 +201,7 @@ export function ProductImageManager({
       />
 
       <p className="text-xs text-text-muted">
-        JPEG, PNG, or WebP. Maximum {formatImageMaxSize()}. Generic images apply to every variant. Color images belong
+        JPEG, PNG, or WebP. Maximum {formatImageMaxSize()} per image. You can select multiple images at once. Generic images apply to every variant. Color images belong
         to a Color attribute value, not to individual sizes.
       </p>
 
@@ -180,11 +222,22 @@ export function ProductImageManager({
         const persisted = sortPersisted(
           images.filter((image) => image.attributeValueId === group.attributeValueId)
         );
-        const isUploading = uploadingGroupId === (group.attributeValueId ?? 'generic');
+        const groupKey = group.attributeValueId ?? 'generic';
+        const isUploading = uploadingGroupId === groupKey;
+        const isDragOver = dragOverGroupId === groupKey;
         const isEmpty = mode === 'pending' ? pending.length === 0 : persisted.length === 0;
 
         return (
-          <section key={group.attributeValueId ?? 'generic'} className="rounded-lg border border-border p-3">
+          <section
+            key={groupKey}
+            className={cn(
+              'rounded-lg border border-border p-3 transition-colors',
+              isDragOver && 'border-primary bg-primary/5 ring-2 ring-primary/20'
+            )}
+            onDragOver={(event) => handleDragOver(event, group.attributeValueId)}
+            onDragLeave={handleDragLeave}
+            onDrop={(event) => void handleDrop(event, group.attributeValueId)}
+          >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 {group.colorCode && (
@@ -203,7 +256,7 @@ export function ProductImageManager({
                 disabled={disabled || isUploading}
                 onClick={() => openPicker(group.attributeValueId)}
               >
-                Add image
+                Add images
               </Button>
             </div>
 
@@ -212,7 +265,7 @@ export function ProductImageManager({
                 <div className="h-1.5 overflow-hidden rounded-full bg-surface-muted">
                   <div className="h-full bg-primary transition-[width]" style={{ width: `${uploadProgress}%` }} />
                 </div>
-                <p className="text-xs text-text-muted">Uploading image… {uploadProgress}%</p>
+                <p className="text-xs text-text-muted">Uploading images… {uploadProgress}%</p>
               </div>
             )}
 

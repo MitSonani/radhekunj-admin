@@ -56,7 +56,8 @@ interface ProductFormProps {
   onSaveVariant?: (variant: DraftVariant) => Promise<void>;
   onDeactivateVariant?: (variant: DraftVariant) => Promise<void>;
   busyVariantId?: string | null;
-  onUploadImage?: (file: File, attributeValueId: string | null, sortOrder: number) => Promise<void>;
+  onUploadImage?: (files: File[], attributeValueId: string | null, startingSortOrder: number) => Promise<void>;
+  onUploadImages?: (files: File[], attributeValueId: string | null, startingSortOrder: number) => Promise<void>;
   onDeleteImage?: (image: ProductImage) => Promise<void>;
   onSetPrimaryImage?: (image: ProductImage) => Promise<void>;
   onReorderImage?: (image: ProductImage, direction: 'up' | 'down') => Promise<void>;
@@ -134,6 +135,7 @@ export function ProductForm({
   onDeactivateVariant,
   busyVariantId,
   onUploadImage,
+  onUploadImages,
   onDeleteImage,
   onSetPrimaryImage,
   onReorderImage,
@@ -505,7 +507,7 @@ export function ProductForm({
           uploadProgress={uploadProgress}
           busyImageId={busyImageId}
           onPendingChange={setPendingImages}
-          onUpload={onUploadImage}
+          onUpload={onUploadImages ?? onUploadImage}
           onDelete={onDeleteImage}
           onSetPrimary={onSetPrimaryImage}
           onReorder={onReorderImage}

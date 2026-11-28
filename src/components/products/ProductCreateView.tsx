@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ErrorState } from '@/components/common/ErrorState';
 import { PageLoader } from '@/components/common/PageLoader';
@@ -16,22 +17,29 @@ export function ProductCreateView() {
   const router = useRouter();
   const { categories, attributes, error: catalogError, isLoading, refetch } = useCatalogOptions();
   const { createProduct, isCreating, error, setError } = useProductMutations();
+  const [isUploadingImages, setIsUploadingImages] = useState(false);
 
   const handleCreate = async (payload: CreateProductPayload, pendingImages: PendingProductImage[]) => {
     const product = await createProduct(payload);
 
     if (pendingImages.length > 0) {
+      setIsUploadingImages(true);
       try {
+        const sortOrderByGroup: Record<string, number> = {};
         for (const [index, image] of pendingImages.entries()) {
           const contentType = toAllowedContentType(image.file.type);
           if (!contentType) {
             throw new ApiError(400, 'Unsupported image type. Use JPEG, PNG, or WebP.');
           }
 
+          const groupKey = image.attributeValueId ?? 'generic';
+          const groupSortOrder = sortOrderByGroup[groupKey] ?? 0;
+          sortOrderByGroup[groupKey] = groupSortOrder + 1;
+
           await productService.uploadAndCreateImage(product.id, image.file, contentType, {
             attributeValueId: image.attributeValueId,
             altText: image.altText || null,
-            sortOrder: index,
+            sortOrder: groupSortOrder,
             isPrimary: index === 0,
           });
         }
@@ -43,6 +51,8 @@ export function ProductCreateView() {
         setError(message);
         router.push(APP_ROUTES.productEdit(product.id));
         return;
+      } finally {
+        setIsUploadingImages(false);
       }
     }
 
@@ -85,7 +95,7 @@ export function ProductCreateView() {
           mode="create"
           categories={categories}
           attributes={attributes}
-          isSubmitting={isCreating}
+          isSubmitting={isCreating || isUploadingImages}
           error={error}
           onCancel={() => router.push(APP_ROUTES.PRODUCTS)}
           onCreate={handleCreate}

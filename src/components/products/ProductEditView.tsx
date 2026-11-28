@@ -12,6 +12,7 @@ import { useProductImageMutations } from '@/hooks/useProductImageMutations';
 import { useProductMutations } from '@/hooks/useProductMutations';
 import { useProductVariantMutations } from '@/hooks/useProductVariantMutations';
 import type { ProductImage, UpdateProductPayload } from '@/services/api';
+import { ApiError } from '@/types/api';
 import { ProductForm, type DraftVariant } from './ProductForm';
 import { normalizeMoney, toAllowedContentType } from './productFormUtils';
 
@@ -35,7 +36,7 @@ export function ProductEditView({ productId }: ProductEditViewProps) {
     setError: setVariantError,
   } = useProductVariantMutations();
   const {
-    uploadImage,
+    uploadImages,
     updateImage,
     deleteImage,
     isUploading,
@@ -91,21 +92,36 @@ export function ProductEditView({ productId }: ProductEditViewProps) {
     await refetch();
   };
 
-  const handleUploadImage = async (file: File, attributeValueId: string | null, sortOrder: number) => {
-    const contentType = toAllowedContentType(file.type);
-    if (!contentType) {
-      return;
-    }
-
+  const handleUploadImages = async (
+    files: File[],
+    attributeValueId: string | null,
+    startingSortOrder: number
+  ) => {
     setImageError(null);
     setUploadingGroupId(attributeValueId ?? 'generic');
 
     try {
-      await uploadImage(productId, file, contentType, {
-        attributeValueId,
-        sortOrder,
+      const hasPrimary = (product?.images ?? []).some((img) => img.isPrimary);
+      const items = files.map((file, i) => {
+        const contentType = toAllowedContentType(file.type);
+        if (!contentType) {
+          throw new ApiError(400, `Unsupported image type for "${file.name}". Use JPEG, PNG, or WebP.`);
+        }
+        return {
+          file,
+          contentType,
+          options: {
+            attributeValueId,
+            sortOrder: startingSortOrder + i,
+            isPrimary: !hasPrimary && i === 0,
+          },
+        };
       });
+
+      await uploadImages(productId, items);
       await refetch();
+    } catch {
+      // Error is set in useProductImageMutations
     } finally {
       setUploadingGroupId(null);
     }
@@ -203,7 +219,7 @@ export function ProductEditView({ productId }: ProductEditViewProps) {
           onSaveVariant={handleSaveVariant}
           onDeactivateVariant={handleDeactivateVariant}
           busyVariantId={busyVariantId}
-          onUploadImage={handleUploadImage}
+          onUploadImages={handleUploadImages}
           onDeleteImage={handleDeleteImage}
           onSetPrimaryImage={handleSetPrimary}
           onReorderImage={handleReorder}
