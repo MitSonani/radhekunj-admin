@@ -47,6 +47,9 @@ export type {
   ProductImageContentType,
   CreateProductImagePayload,
   UpdateProductImagePayload,
+  BulkUploadErrorItem,
+  BulkUploadResult,
+  BulkUploadResponse,
 } from './products';
 export { couponService } from './coupons';
 export type {

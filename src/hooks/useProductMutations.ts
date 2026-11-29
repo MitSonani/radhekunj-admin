@@ -6,6 +6,7 @@ import {
   type CreateProductPayload,
   type ProductDetail,
   type UpdateProductPayload,
+  type BulkUploadResult,
 } from '@/services/api';
 import { ApiError } from '@/types/api';
 
@@ -18,6 +19,8 @@ export function useProductMutations() {
   const [isCreating, setIsCreating] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [isDeactivating, setIsDeactivating] = useState(false);
+  const [isBulkUploading, setIsBulkUploading] = useState(false);
+  const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
 
   const createProduct = useCallback(async (payload: CreateProductPayload): Promise<ProductDetail> => {
     setIsCreating(true);
@@ -82,15 +85,54 @@ export function useProductMutations() {
     }
   }, []);
 
+  const downloadTemplate = useCallback(async (): Promise<void> => {
+    setIsDownloadingTemplate(true);
+    setError(null);
+
+    try {
+      await productService.downloadBulkUploadTemplate();
+    } catch (err) {
+      const message = toErrorMessage(err, 'Failed to download template');
+      setError(message);
+      throw err instanceof ApiError ? err : new ApiError(0, message);
+    } finally {
+      setIsDownloadingTemplate(false);
+    }
+  }, []);
+
+  const bulkUpload = useCallback(async (file: File): Promise<BulkUploadResult> => {
+    setIsBulkUploading(true);
+    setError(null);
+
+    try {
+      const response = await productService.bulkUpload(file);
+      if (!response.data) {
+        throw new ApiError(400, response.message || 'Bulk upload failed');
+      }
+
+      return response.data;
+    } catch (err) {
+      const message = toErrorMessage(err, 'Bulk upload failed');
+      setError(message);
+      throw err instanceof ApiError ? err : new ApiError(0, message);
+    } finally {
+      setIsBulkUploading(false);
+    }
+  }, []);
+
   return {
     createProduct,
     updateProduct,
     deactivateProduct,
+    downloadTemplate,
+    bulkUpload,
     error,
     setError,
     isCreating,
     isUpdating,
     isDeactivating,
-    isMutating: isCreating || isUpdating || isDeactivating,
+    isBulkUploading,
+    isDownloadingTemplate,
+    isMutating: isCreating || isUpdating || isDeactivating || isBulkUploading,
   };
 }

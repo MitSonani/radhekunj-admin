@@ -19,6 +19,7 @@ import { useProductMutations } from '@/hooks/useProductMutations';
 import { useProducts } from '@/hooks/useProducts';
 import type { ProductListItem, ProductStatus } from '@/services/api';
 import { ApiError } from '@/types/api';
+import { BulkUploadModal } from './BulkUploadModal';
 import { formatDate, formatPrice } from './productFormUtils';
 
 type StatusFilter = 'ALL' | ProductStatus;
@@ -35,6 +36,7 @@ export function ProductsView() {
   const [sku, setSku] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [categoryId, setCategoryId] = useState('ALL');
+  const [isBulkUploadOpen, setIsBulkUploadOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -190,7 +192,28 @@ export function ProductsView() {
         title="Products"
         description="Create and manage catalog products, variants, SKUs, inventory, and images. The Backend is the source of truth."
         breadcrumbs={[{ label: 'Admin', href: APP_ROUTES.DASHBOARD }, { label: 'Products' }]}
-        actions={<Button onClick={() => router.push(APP_ROUTES.PRODUCT_NEW)}>Add Product</Button>}
+        actions={
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => setIsBulkUploadOpen(true)}>
+              <svg
+                className="h-4 w-4 mr-1.5"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="2"
+                  d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
+                />
+              </svg>
+              Bulk Upload
+            </Button>
+            <Button onClick={() => router.push(APP_ROUTES.PRODUCT_NEW)}>Add Product</Button>
+          </div>
+        }
       />
 
       <div className="flex flex-col gap-4">
@@ -290,6 +313,12 @@ export function ProductsView() {
         confirmLabel="Confirm"
         variant={pendingAction?.status === PRODUCT_STATUS.INACTIVE ? 'danger' : 'primary'}
         isConfirming={isConfirming}
+      />
+
+      <BulkUploadModal
+        open={isBulkUploadOpen}
+        onClose={() => setIsBulkUploadOpen(false)}
+        onSuccess={() => void refetch()}
       />
     </div>
   );

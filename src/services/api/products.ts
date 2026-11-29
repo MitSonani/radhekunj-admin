@@ -219,6 +219,24 @@ export type InventoryResponse = ApiResponse<Inventory>;
 export type ProductImageResponse = ApiResponse<ProductImage>;
 export type ProductImageUploadUrlResponse = ApiResponse<ProductPresignedUpload>;
 
+export type BulkUploadErrorItem = {
+  row: number;
+  identifier?: string;
+  error: string;
+};
+
+export type BulkUploadResult = {
+  success: boolean;
+  totalRows: number;
+  productsCreated: number;
+  productsUpdated: number;
+  variantsCreated: number;
+  variantsUpdated: number;
+  errors: BulkUploadErrorItem[];
+};
+
+export type BulkUploadResponse = ApiResponse<BulkUploadResult>;
+
 function unwrapData<T>(response: ApiResponse<T>, fallbackMessage: string): T {
   if (!response.success || response.data === undefined) {
     throw new ApiError(400, response.message || fallbackMessage);
@@ -353,5 +371,23 @@ export const productService = {
     });
 
     return unwrapData(created, 'Failed to save product image');
+  },
+
+  downloadBulkUploadTemplate: async (): Promise<void> => {
+    const blob = await apiClient.getBlob('/admin/products/bulk-upload/template');
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'product_bulk_upload_template.csv');
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
+  bulkUpload: (file: File): Promise<BulkUploadResponse> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiClient.post<BulkUploadResponse>('/admin/products/bulk-upload', formData);
   },
 };

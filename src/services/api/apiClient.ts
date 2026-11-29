@@ -5,6 +5,7 @@ import { ApiError, type ErrorResponse } from '@/types/api';
 interface RequestOptions extends Omit<RequestInit, 'body'> {
   params?: Record<string, string | number | boolean | undefined>;
   body?: unknown;
+  responseType?: 'json' | 'blob';
 }
 
 function buildUrl(path: string, params?: RequestOptions['params']): string {
@@ -34,17 +35,17 @@ function buildUrl(path: string, params?: RequestOptions['params']): string {
 }
 
 async function parseError(response: Response): Promise<ApiError> {
-  let payload: ErrorResponse | null = null;
+  let payload: (ErrorResponse & { data?: unknown }) | null = null;
 
   try {
-    payload = (await response.json()) as ErrorResponse;
+    payload = (await response.json()) as ErrorResponse & { data?: unknown };
   } catch {
     payload = null;
   }
 
   return new ApiError(response.status, payload?.message || `Request failed with status ${response.status}`, {
     requestId: payload?.requestId,
-    details: payload?.details,
+    details: payload?.details || payload?.data,
   });
 }
 
@@ -54,10 +55,11 @@ async function parseError(response: Response): Promise<ApiError> {
  * Authentication uses the Backend Bearer JWT contract when a session token exists.
  */
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { params, headers, body, ...rest } = options;
+  const { params, headers, body, responseType, ...rest } = options;
 
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   const defaultHeaders: HeadersInit = {};
-  if (body !== undefined) {
+  if (body !== undefined && !isFormData) {
     defaultHeaders['Content-Type'] = 'application/json';
   }
 
@@ -73,7 +75,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
         ...defaultHeaders,
         ...headers,
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: isFormData ? (body as FormData) : body !== undefined ? JSON.stringify(body) : undefined,
     });
 
     if (!response.ok) {
@@ -85,6 +87,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
     if (response.status === 204) {
       return undefined as T;
+    }
+
+    if (responseType === 'blob') {
+      return (await response.blob()) as unknown as T;
     }
 
     return (await response.json()) as T;
@@ -99,6 +105,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
 export const apiClient = {
   get: <T>(path: string, options?: RequestOptions) => request<T>(path, { ...options, method: 'GET' }),
+
+  getBlob: (path: string, options?: RequestOptions) =>
+    request<Blob>(path, { ...options, method: 'GET', responseType: 'blob' }),
 
   post: <T>(path: string, body?: unknown, options?: RequestOptions) =>
     request<T>(path, { ...options, method: 'POST', body }),

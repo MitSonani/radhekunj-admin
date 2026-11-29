@@ -6,3 +6,4 @@ export { ProductForm } from './ProductForm';
 export { AttributeSelector } from './AttributeSelector';
 export { VariantTable } from './VariantTable';
 export { ProductImageManager } from './ProductImageManager';
+export { BulkUploadModal } from './BulkUploadModal';
